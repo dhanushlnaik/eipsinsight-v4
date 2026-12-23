@@ -878,7 +878,7 @@ export const exploreProcedures = {
             (SELECT count(*) FROM eips)::int
               + coalesce((SELECT count(*) FROM rips WHERE title IS NOT NULL AND title <> ''), 0)::int AS proposals,
             (SELECT count(*) FROM pull_requests WHERE lower(state) = 'open')::int AS "openPRs",
-            (SELECT count(DISTINCT actor) FROM contributor_scores)::int AS contributors,
+            (SELECT count(DISTINCT actor) FROM contributor_activity)::int AS contributors,
             (SELECT count(*) FROM upgrades)::int AS upgrades
         `);
         const row = res[0];
