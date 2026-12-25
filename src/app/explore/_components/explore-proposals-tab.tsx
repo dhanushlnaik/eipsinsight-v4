@@ -3,18 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Loader2,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react';
+import { Download, Loader2, RotateCcw, Search, X, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import ReactECharts from 'echarts-for-react';
+import { ChartWatermark } from '@/components/chart-watermark';
+import { ChartFooter } from '@/components/chart-footer';
 import { client } from '@/lib/orpc';
 import { cn } from '@/lib/utils';
 import { LedgerBadge } from '@/components/ledger/badge';
@@ -88,7 +80,7 @@ export function ExploreProposalsTab() {
   const [sortBy, setSortBy] = useState<SortBy>(initialSortBy);
   const [sortDir, setSortDir] = useState<SortDir>(initialSortDir);
   const [page, setPage] = useState<number>(1);
-  const pageSize = 25;
+  const pageSize = 5;
 
   const [kpis, setKpis] = useState<{ total: number; inReview: number; finalized: number; newThisYear: number } | null>(null);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
@@ -290,6 +282,58 @@ export function ExploreProposalsTab() {
   const allCount = repoCounts.all || kpis?.total || total;
   const isAllActive = repo === 'all' && !statusFilter;
 
+  const STATUS_COLOR: Record<string, string> = {
+    Draft: '#475569',
+    Review: '#b45309',
+    'Last Call': '#c2410c',
+    Final: '#15803d',
+    Living: '#0f766e',
+    Stagnant: '#be123c',
+    Withdrawn: '#b91c1c',
+  };
+
+  const statusChartOption = useMemo(() => {
+    const order = ['Draft', 'Review', 'Last Call', 'Final', 'Living', 'Stagnant', 'Withdrawn'];
+    const data = order
+      .map((s) => ({ name: s, value: statusCounts[s] ?? 0 }))
+      .filter((d) => d.value > 0);
+    if (!data.length) return null;
+    return {
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: 'var(--overlay)',
+        borderColor: 'var(--border)',
+        textStyle: { color: 'var(--ink)', fontSize: 12 },
+      },
+      grid: { left: 48, right: 20, top: 20, bottom: 32 },
+      xAxis: {
+        type: 'category',
+        data: data.map((d) => d.name),
+        axisLine: { lineStyle: { color: 'var(--border)' } },
+        axisLabel: { color: 'var(--ink-muted)', fontSize: 11 },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: 'var(--border)', type: 'dashed' } },
+        axisLabel: { color: 'var(--ink-faint)', fontSize: 11 },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 42,
+          data: data.map((d) => ({
+            value: d.value,
+            itemStyle: {
+              color: STATUS_COLOR[d.name] ?? '#475569',
+              borderRadius: [4, 4, 0, 0],
+            },
+          })),
+        },
+      ],
+    };
+  }, [statusCounts]);
+
   return (
     <div className="space-y-8">
       {/* Ruled KPI Strip — All on left, Repo (top row) + Status (bottom row) merged */}
@@ -370,10 +414,41 @@ export function ExploreProposalsTab() {
         </div>
       </div>
 
+      {/* Distribution Chart */}
+      {statusChartOption && (
+        <section className="space-y-4">
+          <SectionHead
+            index="01"
+            eyebrow="DISTRIBUTION"
+            title="Proposals by Status"
+            description="Click any status bar or use the controls below to filter the registry."
+          />
+          <div className="rounded-[var(--l-radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="relative h-[220px] w-full">
+              <ReactECharts
+                option={statusChartOption}
+                style={{ height: '100%', width: '100%' }}
+                opts={{ renderer: 'svg' }}
+                onEvents={{
+                  click: (params: { name?: string }) => {
+                    if (params?.name) {
+                      setStatusFilter((prev) => (prev === params.name ? '' : params.name!));
+                      setPage(1);
+                    }
+                  },
+                }}
+              />
+              <ChartWatermark position="center" />
+            </div>
+            <ChartFooter />
+          </div>
+        </section>
+      )}
+
       {/* Filter & Sort Controls */}
       <section className="space-y-4">
         <SectionHead
-          index="01"
+          index="02"
           eyebrow="REGISTRY"
           title="All Proposals"
           action={
